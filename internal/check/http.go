@@ -384,7 +384,7 @@ func (s *Service) ManagedHandler(access *Access, console *Console) http.Handler 
 		sidebar := len(segments) == 4 && segments[1] == "sidebar" &&
 			subtle.ConstantTimeCompare([]byte(segments[2]), []byte(access.sidebar)) == 1
 		if sidebar {
-			ancestors = "'self' http://localhost:* http://127.0.0.1:* http://[::1]:*"
+			ancestors = "'self' http://localhost:* http://127.0.0.1:* http://[::1]:* http://wails.localhost"
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; frame-src 'self'; frame-ancestors "+ancestors+"; connect-src 'self'")
 		if sidebar {

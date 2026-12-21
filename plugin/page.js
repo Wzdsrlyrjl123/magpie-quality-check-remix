@@ -17,7 +17,7 @@ function loadSession() {
     if (!bridge) throw Error('无法连接 Magpie 插件桥接，请重新打开侧边栏。');
     await bridge.ready;
     const proxy = new URL('./_magpie/service/', location.href);
-    if (!bridge.service && !['127.0.0.1', 'localhost', '[::1]'].includes(proxy.hostname)) {
+    if (!bridge.service && !['127.0.0.1', 'localhost', '[::1]', 'wails.localhost'].includes(proxy.hostname)) {
       throw Error('当前 Magpie Web 未提供插件服务代理，请更新 Magpie 宿主。');
     }
     let session;
