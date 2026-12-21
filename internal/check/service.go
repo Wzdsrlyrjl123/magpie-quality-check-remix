@@ -187,6 +187,7 @@ func (s *Service) ClearResults(ids []string) error {
 
 type Service struct {
 	mu           sync.Mutex
+	bankMu       sync.Mutex
 	state        State
 	dir, gate    string
 	running      map[string]bool

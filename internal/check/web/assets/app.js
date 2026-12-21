@@ -1,5 +1,5 @@
 import { $, text, icon, hydrateIcons, syncSelect, dateTime, names } from './ui.js';
-import { renderModelTrace, runModelTrace } from '../modeltrace/panel.js';
+import { renderModelTrace, runModelTrace, reloadModelTraceBank } from '../modeltrace/panel.js';
 import { analyzeAnswer } from './answer-analysis.js';
 import { renderSVGPreview } from './svg-preview.js';
 import { renderHTMLPreview, stopHTMLPreview } from './html-preview.js';
@@ -66,7 +66,7 @@ function theme(mode) {
   $('#theme').dataset.tooltip = label;
   $('#theme').replaceChildren(icon(mode === 'dark' ? 'Sun' : 'Moon'));
 }
-try { theme(localStorage.getItem('theme') === 'light' ? 'light' : 'dark'); } catch { theme('dark'); }
+try { theme(localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'); } catch { theme('light'); }
 $('#theme').onclick = () => {
   const mode = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   theme(mode);
@@ -475,7 +475,9 @@ async function refresh() {
   if (polling || stopped) return;
   polling = true;
   try {
+    const previousGateway = data?.gateway_configured && data.state.config.gateway_url;
     data = await request('./api/state');
+    if (data.gateway_configured && data.state.config.gateway_url !== previousGateway) loadModels();
     if (pollError && $('#message').textContent === pollError) feedback('');
     pollError = '';
     $('#health').textContent = data.health ? '服务异常' : data.gateway_configured ? '网关已配置' : '等待连接';
@@ -588,11 +590,138 @@ $('#traceRun').onclick = () => pending($('#traceRun'), async () => {
   if (!requireGateway()) return;
   await runModelTrace(request); feedback('已开始三条指纹挑战', true); await refresh();
 });
-$('#loadModels').onclick = () => pending($('#loadModels'), async () => {
-  if (!requireGateway()) return;
-  const models = await request('./api/models');
-  $('#catalog').replaceChildren(...models.map(m => { const option = text('option', m.group); option.value = m.id; return option; }));
-  feedback(`已读取 ${models.length} 个模型`, true);
+$('#traceBankUpdate').onclick = () => pending($('#traceBankUpdate'), async () => {
+  $('#traceBankState').textContent = '正在从 lm.ikale.io（Ikaleio/dubias）下载最新指纹库…';
+  const info = await request('./api/modeltrace/bank/update', {});
+  await reloadModelTraceBank();
+  $('#traceBankState').textContent = `已更新：${info.model_count} 个候选 / ${info.family_count} 个家族（库版本 ${info.built_at}）`;
+  feedback('指纹库已更新', true);
+  await refresh();
+}, $('#traceBankState'));
+$('#traceBankReset').onclick = () => pending($('#traceBankReset'), async () => {
+  await request('./api/modeltrace/bank/reset', {});
+  await reloadModelTraceBank();
+  $('#traceBankState').textContent = '已恢复内置指纹库';
+  feedback('已恢复内置指纹库', true);
+  await refresh();
+}, $('#traceBankState'));
+let catalog = [], catalogError = '', sidebarVisible = true;
+const refreshModels = $('#loadModels');
+const pickers = [...document.querySelectorAll('.model-picker')].map(picker => {
+  const input = picker.querySelector('input');
+  const menu = picker.querySelector('.model-menu');
+  const list = picker.querySelector('.model-options');
+  const note = picker.querySelector('.model-note');
+  let query = '', matches = [], active = -1;
+
+  function highlight(index) {
+    list.children[active]?.setAttribute('aria-selected', 'false');
+    active = index;
+    const option = list.children[active];
+    if (option) {
+      option.setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({ block: 'nearest' });
+    } else input.removeAttribute('aria-activedescendant');
+  }
+  function render() {
+    if (menu.hidden) return;
+    highlight(-1);
+    matches = catalog.filter(({ id, group }) => `${id} ${group}`.toLowerCase().includes(query));
+    list.replaceChildren(...matches.map(({ id, group }, index) => {
+      const option = text('div', id, 'model-option');
+      option.id = `${list.id}-${index}`;
+      option.dataset.index = index;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      if (group) option.append(text('small', group));
+      return option;
+    }));
+    list.scrollTop = 0;
+    note.textContent = refreshModels.disabled ? '正在读取模型…' : catalogError || (matches.length ? ''
+      : catalog.length ? '没有匹配的模型，可直接输入完整 ID。'
+        : data?.gateway_configured ? '暂无可选模型，可直接输入完整 ID。' : '连接网关后会自动读取模型。');
+  }
+  function open() {
+    if (!menu.hidden) return;
+    query = '';
+    menu.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    render();
+  }
+  function close() {
+    menu.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    highlight(-1);
+  }
+  function choose(index) {
+    input.value = matches[index].id;
+    close();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  input.addEventListener('focus', open);
+  input.addEventListener('click', open);
+  input.addEventListener('blur', close);
+  input.addEventListener('input', event => {
+    if (event.isTrusted) {
+      open();
+      query = input.value.trim().toLowerCase();
+      render();
+    }
+  });
+  input.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      open();
+      if (matches.length) {
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        highlight(active === -1 && step === -1 ? matches.length - 1
+          : Math.max(0, Math.min(matches.length - 1, active + step)));
+      }
+    } else if (!menu.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    } else if (!menu.hidden && event.key === 'Enter' && active !== -1) {
+      event.preventDefault();
+      choose(active);
+    }
+  });
+  list.addEventListener('mousedown', event => event.preventDefault());
+  list.addEventListener('click', event => {
+    const option = event.target.closest('[role=option]');
+    if (option) choose(Number(option.dataset.index));
+  });
+  return { render, close };
+});
+
+async function loadModels(manual = false) {
+  if (stopped || refreshModels.disabled || !data?.gateway_configured) return;
+  refreshModels.disabled = true;
+  refreshModels.setAttribute('aria-busy', 'true');
+  catalogError = '';
+  pickers.forEach(picker => picker.render());
+  try {
+    catalog = await request('./api/models');
+    if (manual) feedback(`已读取 ${catalog.length} 个模型`, true);
+  } catch (error) {
+    catalogError = error.message;
+    if (manual) feedback(catalogError);
+  } finally {
+    refreshModels.disabled = false;
+    refreshModels.removeAttribute('aria-busy');
+    pickers.forEach(picker => picker.render());
+  }
+}
+refreshModels.onclick = () => { if (requireGateway()) loadModels(true); };
+window.addEventListener('message', event => {
+  const message = event.data;
+  if (window.parent === window || event.source !== window.parent ||
+      message?.magpie !== 1 || message.event !== 'visibility' ||
+      typeof message.data?.visible !== 'boolean' || sidebarVisible === message.data.visible) return;
+  sidebarVisible = message.data.visible;
+  if (sidebarVisible) loadModels();
+  else pickers.forEach(picker => picker.close());
 });
 $('#target').onsubmit = event => {
   event.preventDefault();

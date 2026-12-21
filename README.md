@@ -240,15 +240,16 @@ SVG 题中的完整 SVG 可直接静态预览，不执行脚本、外部资源�
 - 三条挑战共用同一思考强度，保存该档位与思考 token 用量，便于跨批次比较；
 - 保存每条挑战原文、原始回答、token 用量和批次，刷新页面后仍可查看；
 - 三条回答都有效才展示归因；拒答、截断、调用失败或有效数字不足不会被当作模型异常；
-- 浏览器本地使用 ModelTrace 原版评分算法及固定候选库，展示候选模型排名和家族概率；
+- 浏览器本地使用 ModelTrace 原版评分算法与 Dubias 参考候选库，展示候选模型排名和家族概率；
 - 不改变牛奶题的通过状态、人工暂停或临时放行。
 
-当前候选库含 GPT、Claude 两个家族的 18 个模型。概率是库内候选的闭集概率：
+当前候选库来自 lm.ikale.io 的 Dubias 参考库（`robust-number-fingerprint-bank`，built_at 2026-12-18T17:45:14.810Z），含 Claude、GPT、Gemini、DeepSeek、Qwen 等 16 个家族的 84 个模型。概率是库内候选的闭集概率：
 即使真实模型不在库里，也会归到某个最相似候选，因此不能据此认证身份或自动封锁模型。
 渠道系统提示词和协议转换也可能改变输出分布。
 
-来源为 `xqy2006/ModelTrace`，固定提交和资源校验值见 `third_party/modeltrace/README.md`；
-采用 MIT 许可，评分代码与候选库嵌入 Go 二进制，无需 Python、外部评分服务或运行时下载。
+“模型指纹”页标题右侧显示当前候选库的候选数、家族数和库版本，下方“更新指纹库”按钮会从 `Ikaleio/dubias` 的 `data/unified_bank.json` 拉取最新参考库并保存到数据目录的 `modeltrace_bank.json`，之后直接用它评分；“恢复内置指纹库”删除下载的覆盖文件，回到随包内置的快照。更新只下载参考数据，不调用模型、不消耗每日预算。也可在命令行执行 `npm run update:modeltrace-bank` 更新随包内置的 `internal/check/web/modeltrace/unified_bank.json`（需重新构建五个平台二进制）。
+
+评分代码来自 `xqy2006/ModelTrace`，固定提交和资源校验值见 `third_party/modeltrace/README.md`；候选库来自 `Ikaleio/dubias`（lm.ikale.io 的数据源，MIT 许可）。评分代码与内置候选库嵌入 Go 二进制，无需 Python、外部评分服务或运行时下载。
 
 ## 路由核对
 

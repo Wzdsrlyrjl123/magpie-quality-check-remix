@@ -29,7 +29,13 @@ func (s *Service) ManagedHandler(access *Access, console *Console) http.Handler 
 			http.NotFound(w, r)
 			return
 		}
-		b, err := web.ReadFile("web/modeltrace/" + name)
+		var b []byte
+		var err error
+		if name == "unified_bank.json" {
+			b, err = s.ModelTraceBankBytes()
+		} else {
+			b, err = web.ReadFile("web/modeltrace/" + name)
+		}
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -106,7 +112,36 @@ func (s *Service) ManagedHandler(access *Access, console *Console) http.Handler 
 				logHealth = "日志源可读"
 			}
 		}
-		writeJSON(w, map[string]any{"state": state, "health": health, "log_health": logHealth, "last_activity": lastActivity, "gateway_configured": gatewayConfigured, "prompts": Prompts, "guidance": Guidance, "effort_levels": EffortLevels, "usage_path": usagePath, "usage_health": usageHealth, "route_running": routeRunning})
+		bankInfo, _ := s.ModelTraceBankInfo()
+		writeJSON(w, map[string]any{"state": state, "health": health, "log_health": logHealth, "last_activity": lastActivity, "gateway_configured": gatewayConfigured, "prompts": Prompts, "guidance": Guidance, "effort_levels": EffortLevels, "usage_path": usagePath, "usage_health": usageHealth, "route_running": routeRunning, "modeltrace_bank": bankInfo})
+	})
+	mux.HandleFunc("GET /api/modeltrace/bank", func(w http.ResponseWriter, r *http.Request) {
+		info, err := s.ModelTraceBankInfo()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, info)
+	})
+	mux.HandleFunc("POST /api/modeltrace/bank/update", func(w http.ResponseWriter, r *http.Request) {
+		info, err := s.UpdateModelTraceBank(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), 502)
+			return
+		}
+		writeJSON(w, info)
+	})
+	mux.HandleFunc("POST /api/modeltrace/bank/reset", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.ResetModelTraceBank(); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		info, err := s.ModelTraceBankInfo()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, info)
 	})
 	mux.HandleFunc("POST /api/route/check", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {

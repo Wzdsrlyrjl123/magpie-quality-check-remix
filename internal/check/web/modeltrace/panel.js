@@ -1,7 +1,7 @@
 import { analyzeGlobalOutputs } from './fingerprint-core.js';
 import { $, text, syncSelect, dateTime } from '../assets/ui.js';
 
-let bank, bankLoading, latestData, rendered;
+let bank, bankLoading, latestData, rendered, bankInfoSignature;
 const percent = value => `${(value * 100).toFixed(1)}%`;
 
 export async function runModelTrace(request) {
@@ -11,9 +11,33 @@ export async function runModelTrace(request) {
 }
 $('#traceModel').onchange = $('#traceBatch').onchange = () => renderModelTrace(latestData);
 
+// The state endpoint carries the metadata of the reference bank being served
+// (embedded snapshot or the downloaded Dubias update), so the header reflects
+// an update without reading the 20 MB bank again.
+function renderBankInfo() {
+  const info = latestData?.modeltrace_bank;
+  if (!info) return;
+  const signature = JSON.stringify(info);
+  if (signature === bankInfoSignature) return;
+  bankInfoSignature = signature;
+  const node = $('#traceBankMeta');
+  if (!node) return;
+  const built = String(info.built_at || '').slice(0, 10) || '未知';
+  node.textContent = `${info.model_count} 个候选 / ${info.family_count} 个家族 · 库版本 ${built}` + (info.source === 'updated' ? '（已更新）' : '');
+}
+
+// Drop the cached bank so the next render re-reads /modeltrace/unified_bank.json.
+export function reloadModelTraceBank() {
+  bank = undefined;
+  rendered = undefined;
+  if (latestData) renderModelTrace(latestData);
+  return bankLoading;
+}
+
 export function renderModelTrace(data) {
   if (!data) return;
   latestData = data;
+  renderBankInfo();
   const select = $('#traceModel');
   syncSelect(select, Object.values(data.state.targets).map(t => [t.model, t.model + (t.enabled ? '' : '（监测关闭）')]));
   const records = data.state.results.filter(r => r.prompt === 'modeltrace' && r.model === select.value);

@@ -1,6 +1,6 @@
 {
   "name": "magpie-quality-check-remix",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "type": "module",
   "main": "./plugin/index.mjs",
   "files": [
@@ -29,7 +29,8 @@
     "build:release": "node scripts/build-release.mjs",
     "test:magpie": "node scripts/magpie-integration.mjs",
     "test:install": "node scripts/install-check.mjs",
-    "test:clients": "node scripts/client-check.mjs"
+    "test:clients": "node scripts/client-check.mjs",
+    "update:modeltrace-bank": "node scripts/update-modeltrace-bank.mjs"
   },
   "description": "Magpie 质量检测 · 二创版，基于 mu-zi-lee/magpie-intelligence-check 改编，保留原作者版权与 MIT 许可。",
   "repository": {

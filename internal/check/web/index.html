@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="light dark">
   <title>质量检测 · 二创版</title>
   <link rel="icon" href="./assets/icon.png">
   <link rel="stylesheet" href="./assets/app.css">
@@ -16,7 +16,7 @@
     <a class="brand" href="./" aria-label="质量检测 · 二创版 首页"><img src="./assets/icon.png" width="36" height="36" alt=""><h1>质量检测 · 二创版</h1></a>
     <div class="header-tools">
       <span id="health" class="service-state" role="status">连接中</span>
-      <button id="theme" class="icon-button" aria-label="切换为亮色" data-tooltip="切换为亮色" data-icon="Sun"></button>
+      <button id="theme" class="icon-button" aria-label="切换为暗色" data-tooltip="切换为暗色" data-icon="Moon"></button>
       <button id="settings" class="icon-button" aria-label="连接与预算设置" data-tooltip="连接与预算" data-icon="Settings2"></button>
       <button id="closeRemote" class="icon-button" aria-label="结束远程访问" data-tooltip="结束远程访问" data-icon="Power"></button>
     </div>
@@ -42,7 +42,14 @@
     <div class="section-heading"><h2>主力模型</h2><span class="meta">通过结果有效期 15 分钟</span></div>
     <p id="gateState" class="inline-state" role="status"></p>
     <form id="target" class="add-target">
-      <label class="grow"><span class="sr-only">完整模型 ID</span><input name="model" list="catalog" aria-label="完整模型 ID" placeholder="provider/model" required autocomplete="off"><datalist id="catalog"></datalist></label>
+      <div class="model-picker grow">
+        <i data-icon="Search"></i>
+        <input name="model" role="combobox" aria-label="监测模型 ID" aria-expanded="false" aria-controls="targetCatalog" aria-autocomplete="list" placeholder="搜索或输入模型 ID" required autocomplete="off" spellcheck="false">
+        <div class="model-menu" hidden>
+          <div class="model-options" id="targetCatalog" role="listbox" aria-label="可用监测模型"></div>
+          <p class="model-note" role="status"></p>
+        </div>
+      </div>
       <button type="button" id="loadModels" class="secondary"><i data-icon="RefreshCw"></i><span>刷新模型</span></button>
       <button type="button" id="refreshEffort" class="secondary"><i data-icon="Activity"></i><span>读取思考档位</span></button>
       <button class="primary"><i data-icon="Plus"></i><span>添加监测目标</span></button>
@@ -55,7 +62,14 @@
     <div class="section-heading"><h2>路由核对</h2><span class="meta">分别展示网关路由与上游回传</span></div>
     <p class="disclaimer">发一次最小请求，分别查看请求别名、网关路由和上游原始回传。原始 model 是上游声明，不是模型身份认证。目前仅 Qoder 配套适配器采集原始回传，其他渠道未采集。核对只消耗探针额度，不改变门禁状态。</p>
     <div class="test-controls">
-      <label class="grow">完整模型 ID<input id="routeModel" list="catalog" placeholder="provider/model" autocomplete="off" spellcheck="false"></label>
+      <div class="model-picker grow">
+        <i data-icon="Search"></i>
+        <input id="routeModel" role="combobox" aria-label="路由核对模型 ID" aria-expanded="false" aria-controls="routeCatalog" aria-autocomplete="list" placeholder="搜索或输入模型 ID" autocomplete="off" spellcheck="false">
+        <div class="model-menu" hidden>
+          <div class="model-options" id="routeCatalog" role="listbox" aria-label="可核对路由的模型"></div>
+          <p class="model-note" role="status"></p>
+        </div>
+      </div>
       <label>思考强度<select id="routeEffort" aria-label="路由核对思考强度"></select></label>
       <button id="routeRun" class="primary"><i data-icon="Activity"></i><span>核对当前路由</span></button>
     </div>
@@ -101,12 +115,17 @@
     </div>
   </section>
   <section id="view-fingerprint" class="view" role="tabpanel" aria-labelledby="tab-fingerprint" hidden>
-    <div class="section-heading"><h2>ModelTrace</h2><span class="meta">18 个候选 / GPT + Claude</span></div>
+    <div class="section-heading"><h2>ModelTrace</h2><span class="meta" id="traceBankMeta">正在读取指纹库…</span></div>
     <div class="test-controls trace-controls">
       <label>检测模型<select id="traceModel" aria-label="指纹检测模型"></select></label>
       <label>检测批次<select id="traceBatch" aria-label="指纹检测批次"></select></label>
       <label>思考强度<select id="traceEffort" aria-label="指纹思考强度"></select></label>
       <button id="traceRun" class="primary"><i data-icon="Fingerprint"></i><span>运行三条指纹挑战</span></button>
+    </div>
+    <div class="trace-bank-bar">
+      <button id="traceBankUpdate" class="secondary" type="button"><i data-icon="RefreshCw"></i><span>更新指纹库</span></button>
+      <button id="traceBankReset" class="text-button" type="button">恢复内置指纹库</button>
+      <span id="traceBankState" class="inline-state" role="status"></span>
     </div>
     <p id="traceEffortState" class="inline-state" role="status"></p>
     <p class="disclaimer">概率仅表示当前候选库内的相似程度，不证明模型身份；指纹结果不改变门禁。</p>

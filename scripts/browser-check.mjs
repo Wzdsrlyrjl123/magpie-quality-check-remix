@@ -43,6 +43,7 @@ try{
  const context=await browser.newContext();const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())});
  await page.goto(info.url);await page.waitForSelector('#prompt option',{state:'attached'});
+ assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
  assert.equal(await page.locator('#prompt option').count(),7);
  await page.locator('#target input').fill('fixture/solo');await page.locator('#target button').last().click();await page.waitForSelector('#targets tr');
  await page.locator('#tab-tests').click();
@@ -63,6 +64,21 @@ try{
  await page.waitForFunction(()=>document.querySelector('#gateState').textContent.includes('强制门禁 · pi'));
  await page.keyboard.press('Escape');
  assert.equal(await page.locator('#settingsDialog').evaluate(el=>el.open),false);
+ const catalogLoaded=page.waitForResponse(response=>response.url().endsWith('/api/models')&&response.ok());
+ await page.reload();await catalogLoaded;
+ const modelInput=page.locator('#target input[name=model]');
+ await modelInput.fill('missing');
+ assert.match(await page.locator('#target .model-note').textContent(),/没有匹配/);
+ await modelInput.fill('SOLO');
+ await page.locator('#targetCatalog [role=option]').waitFor();
+ await modelInput.press('ArrowDown');await modelInput.press('Enter');
+ assert.equal(await modelInput.inputValue(),'fixture/solo');
+ assert.equal(await modelInput.getAttribute('aria-expanded'),'false');
+ await page.locator('#tab-routes').click();
+ await page.locator('#routeModel').click();
+ await page.locator('#routeCatalog [role=option]').click();
+ assert.equal(await page.locator('#routeModel').inputValue(),'fixture/solo');
+ assert.equal(await page.locator('#routeRun').isEnabled(),true);
  await page.locator('#tab-models').click();await page.locator('#refreshEffort').click();
  await page.waitForFunction(()=>document.querySelector('#effortState').textContent.includes('该模型支持'));
  await page.locator('#tab-tests').click();await page.locator('#effort').selectOption('high');
@@ -104,7 +120,7 @@ try{
  await page.locator('#traceRun').click();
  await page.waitForFunction(()=>document.querySelector('#traceResults').textContent.includes('最相似候选'),{},{timeout:15000});
  await page.locator('#traceResults summary').click();
- assert.equal(await page.locator('#traceResults tbody tr').count(),18);
+  assert.equal(await page.locator('#traceResults tbody tr').count(),84);
  assert.match(await page.locator('#targets').textContent(),/未检测/);
  await page.waitForTimeout(3200);
  assert.equal(await page.locator('#traceResults details').evaluate(el=>el.open),true,'poll collapsed ranking');
@@ -222,7 +238,7 @@ try{
   const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width && r.right>innerWidth+1 && getComputedStyle(e).position!=='fixed'}).slice(0,12).map(e=>[e.tagName,e.id,e.className,e.getBoundingClientRect().right])}));
   assert.equal(overflow.scroll>overflow.width,false,`320px ${view} overflow: ${JSON.stringify(overflow.elements)}`);
  }
- assert.deepEqual(errors.filter(e=>!e.includes('502 (Bad Gateway)')),[]);console.log('PASS: configuration flow, seven prompts, two fingerprint batches, 18 candidates, preserved drafts/details, filters, keyboard, dark/light desktop and 320/390px mobile, transient 502 recovery');
+ assert.deepEqual(errors.filter(e=>!e.includes('502 (Bad Gateway)')),[]);console.log('PASS: configuration flow, seven prompts, two fingerprint batches, 84 candidates, preserved drafts/details, filters, keyboard, dark/light desktop and 320/390px mobile, transient 502 recovery');
  assert.equal(await page.locator('#message').textContent(),'','页面显示错误');
  await page.locator('#tab-models').click();
  await page.getByRole('checkbox',{name:'监测 fixture/solo',exact:true}).uncheck();
