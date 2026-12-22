@@ -19,6 +19,25 @@ function feedback(value, success = false) {
   $('#message').textContent = value;
   $('#message').className = 'feedback' + (success ? ' success' : '');
 }
+function askConfirm(message) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-label', '确认');
+    const heading = text('div', '', 'dialog-heading');
+    heading.append(text('h2', '请确认'));
+    const actions = text('div', '', 'dialog-actions');
+    const cancel = text('button', '取消', 'secondary'); cancel.type = 'button';
+    const ok = text('button', '确定', 'primary'); ok.type = 'button';
+    actions.append(cancel, ok);
+    dialog.append(heading, text('p', message), actions);
+    document.body.append(dialog);
+    const done = value => { dialog.close(); dialog.remove(); resolve(value); };
+    cancel.onclick = () => done(false);
+    ok.onclick = () => done(true);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); done(false); });
+    dialog.showModal();
+  });
+}
 async function request(path, body) {
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
@@ -241,7 +260,7 @@ $('#routeRun').onclick = () => pending($('#routeRun'), async () => {
 });
 $('#routeClear').onclick = () => pending($('#routeClear'), async () => {
   if (!(data?.state.routes || []).length) return;
-  if (!confirm('清理全部路由核对结果？网关请求日志与质量检测记录不受影响。')) return;
+  if (!await askConfirm('清理全部路由核对结果？网关请求日志与质量检测记录不受影响。')) return;
   await request('./api/route/clear', {});
   feedback('路由核对结果已清理', true);
   await refresh();
@@ -415,8 +434,8 @@ function renderTargets() {
     toggle.append(input, text('span', '', 'toggle-track')); tools.append(toggle); actions.append(tools);
     const remove = text('button', '', 'icon-button'); remove.append(icon('Trash2'));
     remove.setAttribute('aria-label', `删除 ${target.model}`); remove.dataset.tooltip = '删除监测目标'; remove.disabled = modelRunning(target.model);
-    remove.onclick = () => {
-      if (!confirm(`删除 ${target.model}？该模型将不再受监测门禁限制，历史记录保留。`)) return;
+    remove.onclick = async () => {
+      if (!await askConfirm(`删除 ${target.model}？该模型将不再受监测门禁限制，历史记录保留。`)) return;
       pending(remove, async () => { await request('./api/target/delete', { model: target.model }); feedback('已删除监测目标，历史记录保留', true); await refresh(); });
     };
     tools.append(remove);
@@ -559,7 +578,7 @@ $('#exportHistory').onclick = () => {
 $('#clearHistory').onclick = () => pending($('#clearHistory'), async () => {
   const records = filteredHistory();
   if (!records.length) return;
-  if (!confirm(`永久清理当前筛选的 ${records.length} 条记录？原始回答与审核将删除，已消耗预算和模型门禁保持不变。`)) return;
+  if (!await askConfirm(`永久清理当前筛选的 ${records.length} 条记录？原始回答与审核将删除，已消耗预算和模型门禁保持不变。`)) return;
   await request('./api/results/clear', { ids: records.map(r => r.id) });
   await refresh();
   feedback('记录已清理，预算与模型门禁保持不变', true);
