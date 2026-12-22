@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -66,7 +67,7 @@ func run(dir, gate, addr, binary string, owned bool) error {
 	}
 	token := check.Secret()
 	origin := "http://" + ln.Addr().String()
-	access := check.NewAccess(token, origin)
+	access := check.NewAccessWithSidebar(token, sidebarToken(dir), origin)
 	console := check.NewConsole(access, origin, dir, binary)
 	defer console.Close()
 	server := &http.Server{Handler: s.ManagedHandler(access, console), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
@@ -98,4 +99,18 @@ func run(dir, gate, addr, binary string, owned bool) error {
 		shutdown()
 	}
 	return nil
+}
+
+// sidebarToken is the token the sidebar page uses to reach this service. It is
+// kept in the data directory so it survives a service (or plugin host) restart.
+func sidebarToken(dir string) string {
+	path := filepath.Join(dir, "sidebar-token")
+	if b, err := os.ReadFile(path); err == nil {
+		if s := strings.TrimSpace(string(b)); len(s) == 48 {
+			return s
+		}
+	}
+	s := check.Secret()
+	_ = os.WriteFile(path, []byte(s+"\n"), 0o600)
+	return s
 }

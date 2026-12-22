@@ -28,6 +28,11 @@ type Access struct {
 func NewAccess(control, localOrigin string) *Access {
 	return &Access{control: control, sidebar: Secret(), tickets: map[string]time.Time{}, sessions: map[string]time.Time{}, origins: map[string]bool{localOrigin: true}}
 }
+
+// NewAccessWithSidebar is NewAccess with a sidebar token chosen by the caller.
+func NewAccessWithSidebar(control, sidebar, localOrigin string) *Access {
+	return &Access{control: control, sidebar: sidebar, tickets: map[string]time.Time{}, sessions: map[string]time.Time{}, origins: map[string]bool{localOrigin: true}}
+}
 func (a *Access) SidebarToken() string { return a.sidebar }
 func (a *Access) Ticket() string {
 	a.mu.Lock()
