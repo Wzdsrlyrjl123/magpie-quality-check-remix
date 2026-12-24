@@ -496,7 +496,8 @@ async function refresh() {
   try {
     const previousGateway = data?.gateway_configured && data.state.config.gateway_url;
     data = await request('./api/state');
-    if (data.gateway_configured && data.state.config.gateway_url !== previousGateway) loadModels();
+    if (data.gateway_configured && (data.state.config.gateway_url !== previousGateway || !catalog.length)) autoLoadModels(true);
+    else if (data.gateway_configured) autoLoadModels();
     if (pollError && $('#message').textContent === pollError) feedback('');
     pollError = '';
     $('#health').textContent = data.health ? '服务异常' : data.gateway_configured ? '网关已配置' : '等待连接';
@@ -662,6 +663,7 @@ const pickers = [...document.querySelectorAll('.model-picker')].map(picker => {
         : data?.gateway_configured ? '暂无可选模型，可直接输入完整 ID。' : '连接网关后会自动读取模型。');
   }
   function open() {
+    autoLoadModels(true);
     if (!menu.hidden) return;
     query = '';
     menu.hidden = false;
@@ -714,24 +716,47 @@ const pickers = [...document.querySelectorAll('.model-picker')].map(picker => {
   return { render, close };
 });
 
+let catalogLoading = false, catalogLoadedAt = 0, lastAutoLoad = 0, autoLoadAttempt = 0, autoLoadTimer;
+const catalogTTL = 60000;
+
 async function loadModels(manual = false) {
-  if (stopped || refreshModels.disabled || !data?.gateway_configured) return;
+  if (stopped || catalogLoading || !data?.gateway_configured) return false;
+  catalogLoading = true;
   refreshModels.disabled = true;
   refreshModels.setAttribute('aria-busy', 'true');
   catalogError = '';
   pickers.forEach(picker => picker.render());
   try {
     catalog = await request('./api/models');
+    catalogLoadedAt = Date.now();
     if (manual) feedback(`已读取 ${catalog.length} 个模型`, true);
+    return true;
   } catch (error) {
     catalogError = error.message;
     if (manual) feedback(catalogError);
+    return false;
   } finally {
+    catalogLoading = false;
     refreshModels.disabled = false;
     refreshModels.removeAttribute('aria-busy');
     pickers.forEach(picker => picker.render());
   }
 }
+
+async function autoLoadModels(force = false) {
+  if (stopped || !data?.gateway_configured || catalogLoading) return;
+  const stale = catalogError || !catalog.length || Date.now() - catalogLoadedAt > catalogTTL;
+  if (!force && !stale) return;
+  if (Date.now() - lastAutoLoad < 2000) return;
+  lastAutoLoad = Date.now();
+  clearTimeout(autoLoadTimer);
+  if (await loadModels()) { autoLoadAttempt = 0; return; }
+  if (autoLoadAttempt < 5) {
+    const delay = 2000 * ++autoLoadAttempt;
+    autoLoadTimer = setTimeout(() => autoLoadModels(true), Math.max(2100, delay));
+  }
+}
+
 refreshModels.onclick = () => { if (requireGateway()) loadModels(true); };
 window.addEventListener('message', event => {
   const message = event.data;
@@ -739,9 +764,14 @@ window.addEventListener('message', event => {
       message?.magpie !== 1 || message.event !== 'visibility' ||
       typeof message.data?.visible !== 'boolean' || sidebarVisible === message.data.visible) return;
   sidebarVisible = message.data.visible;
-  if (sidebarVisible) loadModels();
+  if (sidebarVisible) autoLoadModels(true);
   else pickers.forEach(picker => picker.close());
 });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) autoLoadModels(true);
+});
+window.addEventListener('focus', () => autoLoadModels(true));
+window.addEventListener('pageshow', () => autoLoadModels(true));
 $('#target').onsubmit = event => {
   event.preventDefault();
   const form = event.target;
